@@ -64,9 +64,28 @@ spec:
             component: jobservice
 {{- end }}
 {{- end }}
-      {{- with .Values.jobservice.initContainers }}
       initContainers:
-        {{- toYaml . | nindent 8 }}
+      {{- if eq .Values.database.type "internal" }}
+      - name: wait-for-db
+        image: {{ .Values.database.internal.image.repository }}:{{ .Values.database.internal.image.tag }}
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        {{- if not (empty .Values.containerSecurityContext) }}
+        securityContext: {{ .Values.containerSecurityContext | toYaml | nindent 10 }}
+        {{- end }}
+        command:
+        - sh
+        - -c
+        - |
+          set -e
+          echo "Waiting for database to be ready..."
+          until pg_isready -h "{{ template "harbor.database.host" . }}" -p "{{ template "harbor.database.port" . }}" -U "{{ template "harbor.database.username" . }}"; do
+            echo "Database is unavailable - sleeping"
+            sleep 2
+          done
+          echo "Database is ready!"
+      {{- end }}
+      {{- with .Values.jobservice.initContainers }}
+        {{- toYaml . | nindent 6 }}
       {{- end }}
       containers:
       - name: jobservice
